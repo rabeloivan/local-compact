@@ -193,12 +193,16 @@ export function handoff(messages: readonly SessionMessage[], info: { when: strin
   ].join('\n')
 }
 
-// The note's path is told to the model on the first message, when that is the person's plain text.
+// The note's path is told to the model in a message of its own, after the first one when that is the person's plain text.
+// The first message stays the engine's own object: rebuilt from its text, it would lose a pasted image.
 export function withNote(messages: readonly SessionMessage[], note: string): SessionMessage[] {
-  const out = [...messages]
-  const first = out[0]
-  if (first && first.role === 'user' && !(first.toolResults?.length))
-    // One marker only: a later compaction replaces the earlier note instead of piling them up.
-    out[0] = { role: 'user', text: `${stripNote(first.text)}\n\n${note}`, toolUses: first.toolUses }
-  return out
+  const first = messages[0]
+  if (!first || first.role !== 'user' || first.toolResults?.length) return [...messages]
+  // One marker only: a later compaction replaces the earlier note. Up to 0.3.0 it was inside the first message.
+  const text = stripNote(first.text)
+  const kept = text === first.text ? first : { role: first.role, text, toolUses: first.toolUses }
+  return [kept, { role: 'user', text: note, toolUses: [] }, ...messages.slice(1).filter(m => !isNote(m))]
 }
+
+const isNote = (m: SessionMessage): boolean =>
+  m.role === 'user' && !m.toolResults?.length && m.text.trim() !== '' && stripNote(m.text).trim() === ''

@@ -68,10 +68,12 @@ test('the handoff note lists requests, edited files and commands', async () => {
   expect(note).toContain('Read the log — `tail -n 5000 var/tcp.log`')
 })
 
-test('the note is added to the first message when it is plain text', async () => {
-  const out = withNote(conversation(), '[note]')
-  expect(out[0]!.text).toBe('first request\n\n[note]')
-  expect(out[0]!.handle).toBeUndefined()
+test('the note follows a first message in plain text, which stays as it is', async () => {
+  const msgs = conversation()
+  const out = withNote(msgs, '[note]')
+  expect(out[0]).toBe(msgs[0])                                     // rebuilt, it would lose a pasted image
+  expect(out[1]).toEqual({ role: 'user', text: '[note]', toolUses: [] })
+  expect(out.slice(2)).toEqual(msgs.slice(1))
   const tooly: SessionMessage[] = [{ role: 'user', text: '', toolUses: [], toolResults: [{ tool_use_id: 'x', text: 't', isError: false }] }]
   expect(withNote(tooly, '[note]')[0]).toBe(tooly[0])
 })
@@ -88,17 +90,18 @@ test('the handoff note leaves out command wrappers and its own marker', async ()
   expect(note).not.toContain('2. ')
 })
 
-test('a second compaction replaces the earlier note on the first message', async () => {
+test('a second compaction replaces the earlier note', async () => {
   const msgs: SessionMessage[] = [{ role: 'user', text: 'request', toolUses: [] }]
   const once = withNote(msgs, '[local-compact] Local compaction (1): note 1')
   const twice = withNote(once, '[local-compact] Local compaction (2): note 2')
-  expect(twice[0]!.text).toBe('request\n\n[local-compact] Local compaction (2): note 2')
+  expect(twice.map(m => m.text)).toEqual(['request', '[local-compact] Local compaction (2): note 2'])
+  expect(twice[0]).toBe(msgs[0])
 })
 
 test('a note left by compacta-local is replaced', async () => {
   const msgs: SessionMessage[] = [{ role: 'user', toolUses: [],
     text: 'request\n\n[compacta-local] Compactação local (1): nota' }]
-  expect(withNote(msgs, `${NOTE_MARKER} (2): note`)[0]!.text).toBe('request\n\n[local-compact] Local compaction (2): note')
+  expect(withNote(msgs, `${NOTE_MARKER} (2): note`).map(m => m.text)).toEqual(['request', '[local-compact] Local compaction (2): note'])
 })
 
 type Call = { tool: string; input: Record<string, unknown>; text?: string; isError?: boolean }

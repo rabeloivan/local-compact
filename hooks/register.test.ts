@@ -88,7 +88,7 @@ test('a compaction says what was cut and points to the note', async ($, on) => {
   expect(toasts[0]).toMatch(/^0 results cut, 0 repeated reads, 1 outdated reads, 0 long inputs; −/)
   expect(toasts[0]).toContain('no summary, conversation kept')
   expect(written[0]).toMatch(/^\/home\/\.claude\/local-compact\/test\/.*\.md$/)
-  expect(out.messages[0].text).toContain(`Handoff note with requests, files and commands: ${written[0]}`)
+  expect(out.messages[1].text).toContain(`Handoff note with requests, files and commands: ${written[0]}`)
 })
 
 const DAY = 24 * 60 * 60 * 1000
