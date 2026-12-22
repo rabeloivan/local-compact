@@ -1,0 +1,17 @@
+{
+  "name": "local-compact",
+  "version": "0.3.0",
+  "description": "Local compaction with no model call: keeps the conversation text, cuts old tool results and writes a handoff note",
+  "license": "MIT",
+  "author": {
+    "name": "rabeloivan"
+  },
+  "userConfig": {
+    "compactAt": {
+      "title": "Compact automatically at (%)",
+      "description": "Percentage of the auto-compact window (the one /autocompact sets) at which local-compact compacts at the end of a turn (0 disables; Claude Code's own automatic compaction stays as a safety net)",
+      "type": "number",
+      "default": 50
+    }
+  }
+}
