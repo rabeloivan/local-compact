@@ -1,5 +1,6 @@
 {
   "name": "local-compact",
+  "description": "Local compaction for Claude Code, with no model call",
   "owner": {
     "name": "rabeloivan"
   },
