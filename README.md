@@ -35,6 +35,14 @@ In the desktop app, click **+** next to the prompt box, then **Plugins** and **A
 
 </details>
 
+<details>
+<summary><b>Why does the install warn that it may approve or rewrite tool calls?</b></summary>
+
+Claude Code shows that when it could not check what a plugin's code does. local-compact acts only at the end of a turn and
+on compaction. It never approves, blocks or changes a tool call: see [`hooks/register.ts`](hooks/register.ts).
+
+</details>
+
 ## Usage
 
 It works by itself: at the end of a turn, when half of the auto-compact window is used, it compacts. `/compact` uses it
