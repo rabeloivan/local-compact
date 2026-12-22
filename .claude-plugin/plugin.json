@@ -1,6 +1,6 @@
 {
   "name": "local-compact",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Local compaction with no model call: keeps the conversation text, cuts old tool results and writes a handoff note",
   "license": "MIT",
   "author": {
