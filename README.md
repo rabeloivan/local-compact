@@ -4,7 +4,8 @@ A Claude Code plugin that makes room in a long conversation without calling a mo
 
 - **[Cuts old tool output](#what-gets-cut):** files read, command results and long scripts, which fill most of the context.
 - **Keeps the conversation:** what you and Claude wrote stays word for word.
-- **[Saves a handoff note](#handoff-notes):** your requests, the changed files and the last commands, on your disk.
+- **[Saves a handoff note](#handoff-notes):** your requests, Claude's last answers, the changed files and the last commands,
+  on your disk.
 - **Costs nothing:** fixed rules on your machine, with no API key and no summary to wait for.
 
 > Unofficial, not affiliated with Anthropic.
@@ -13,7 +14,7 @@ A Claude Code plugin that makes room in a long conversation without calling a mo
 
 At the prompt of Claude Code in the terminal:
 
-```
+```text
 /plugin install local-compact --marketplace rabeloivan/local-compact
 ```
 
@@ -90,7 +91,8 @@ After an automatic compaction, it waits until the context grows 10 points. Soone
 <summary><b>Does it work with <code>claude -p</code>?</b></summary>
 
 Only when Claude Code itself compacts, or when the prompt is `/compact`. It does not compact at the end of a turn there,
-because the answer of the run would come back empty.
+because the answer of the run would come back empty. A `claude -p` started from inside the desktop app is not recognized as
+one, so there it can still happen: set `compactAt` to `0` to avoid it.
 
 </details>
 
@@ -104,7 +106,8 @@ decided. The desktop app shows fewer messages than the terminal, so there the fi
 
 ## What Gets Cut
 
-The first message and the last 8 are never cut. In the others:
+The first message and the last 8 are never cut. Tool calls and their results count as messages too, so the last 8 are the
+last few steps, not your last 8 requests. In the others:
 
 | What | Becomes |
 | --- | --- |
@@ -120,8 +123,16 @@ Reading only part of a file does not discard an earlier read of more of it.
 Before each compaction, a note is saved in `~/.claude/local-compact/<session>/`, and the conversation gets a line that
 points to it. Nothing leaves your machine.
 
-The notes hold your requests and the first line of each command in plain text. Once per session, files older than 30 days
-are deleted from the folders of the other sessions.
+The notes are plain text: your requests, Claude's last 6 answers, the paths of the changed files and the first line of the
+last 40 commands. Long requests and answers are shortened. Once per session, files older than 30 days are deleted from the
+folders of the other sessions.
+
+## Limits
+
+- It cannot tell whether an old result still matters: it goes by size, age and later reads or edits. Claude can repeat the
+  call to see what was cut.
+- It checks the context only at the end of a turn, so a long turn can go past `compactAt` before anything happens.
+- A conversation compacted many times has little left to cut. Claude Code's summary then takes over.
 
 ## Update and Uninstall
 
@@ -130,7 +141,22 @@ claude plugin update local-compact@local-compact
 claude plugin uninstall local-compact@local-compact
 ```
 
-The notes stay after uninstalling: delete `~/.claude/local-compact/` to remove them.
+Restart Claude Code after updating. The notes stay after uninstalling: delete `~/.claude/local-compact/` to remove them.
+
+## Development
+
+From a clone of the repository, try your copy in a session, run the tests and check the manifest:
+
+```bash
+claude --plugin-dir .
+claude plugin test .
+claude plugin validate . --profile directory
+```
+
+The first command can create `tsconfig.json` and `.claude-plugin/types/` in the clone: leave them out of your commits.
+
+The rules for what is cut are in [`hooks/core.ts`](hooks/core.ts), and the calls to Claude Code in
+[`hooks/register.ts`](hooks/register.ts).
 
 ## Help
 
