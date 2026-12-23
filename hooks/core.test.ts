@@ -193,3 +193,31 @@ test('a second compaction does not take a capped read for the whole file', async
   expect(twice.stats.readsReplaced).toBe(0)
   expect(twice.messages[2]).toBe(once.messages[2])
 })
+
+// One old result, then enough messages for it not to be pinned.
+const oldResult = (tool: string, input: Record<string, unknown>, result: unknown): SessionMessage[] => [
+  { role: 'user', text: 'first request', toolUses: [] },
+  { role: 'assistant', text: '', toolUses: [{ tool_use_id: 't', tool, input }] },
+  { role: 'user', text: '', toolUses: [], toolResults: [{ tool_use_id: 't', text: big('L', 9000), isError: false, result }] },
+  { role: 'user', text: 'next', toolUses: [] },
+]
+const text = { type: 'text', text: big('L', 9000) }
+const image = { type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'AAAA' } }
+const notebook = (output: object) => ({ type: 'notebook', file: { filePath: '/p/a.ipynb', cells: [
+  { cellType: 'markdown', source: 'title' }, { cellType: 'code', source: 'plot()', outputs: [output] }] } })
+
+test('a long result that also holds an image stays as it is: rebuilt from its text, it would lose the image', async () => {
+  for (const msgs of [
+    oldResult('mcp__browser__snap', {}, [text, image]),
+    oldResult('Read', { file_path: '/p/a.ipynb' }, notebook({ output_type: 'display_data', image: { image_data: 'AAAA' } })),
+  ]) {
+    const { messages, stats } = prune(msgs, { pinRecent: 1 })
+    expect(messages[2]).toBe(msgs[2])
+    expect(stats.resultsCut).toBe(0)
+  }
+})
+
+test('a long result with no image is cut, whatever its record', async () => {
+  for (const record of [[text], notebook({ output_type: 'stream', text: 'ok' }), 'plain', null, undefined])
+    expect(prune(oldResult('mcp__browser__snap', {}, record), { pinRecent: 1 }).stats.resultsCut).toBe(1)
+})

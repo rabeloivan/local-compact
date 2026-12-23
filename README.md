@@ -116,7 +116,8 @@ last few steps, not your last 8 requests. In the others:
 | A file read, when all its lines were read again later | A pointer to the later read |
 | A file read, when the file was edited later | A pointer that says to read it again |
 
-Reading only part of a file does not discard an earlier read of more of it.
+Reading only part of a file does not discard an earlier read of more of it. A result with text and an image, such as a
+notebook with plots, is not shortened, so the image is not lost.
 
 ## Handoff Notes
 

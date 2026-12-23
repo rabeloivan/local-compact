@@ -6,7 +6,7 @@ import { covers, linesOf, type Lines } from './reads'
 // word for word; what fills the window is old tool output, so that is what is cut:
 //   * the first message and the last `pinRecent` messages stay as the engine has them;
 //   * an older tool result longer than `maxResultChars` keeps its head and tail and says what was cut and how to get
-//     it again (the call's tool and input stay in the transcript);
+//     it again (the call's tool and input stay in the transcript); one that also holds an image stays whole;
 //   * an older Read is replaced by a pointer when a later Read of the file holds all its lines (reads.ts),
 //     or when the file was edited after it;
 //   * an older tool input longer than `maxInputChars` (a Write's content, a long script) keeps its head and tail.
@@ -57,6 +57,14 @@ function cut(text: string, o: Options, what: string): string {
   const removed = text.length - o.keepHead - o.keepTail
   return `${text.slice(0, o.keepHead)}\n[… local-compact: ${removed} characters cut from ${what}; ` +
     `repeat the call to see them …]\n${text.slice(text.length - o.keepTail)}`
+}
+
+// Whether a result holds an image besides its text. `ToolResultSummary` has no place for one, so a message rebuilt to cut
+// the text would lose it. An MCP tool's record is the list of its content blocks; a notebook's has the cells and outputs.
+function hasImage(r: ToolResultSummary): boolean {
+  if (Array.isArray(r.result)) return r.result.some(block => block?.type === 'image')
+  const cells = (r.result as { file?: { cells?: unknown } } | null | undefined)?.file?.cells
+  return Array.isArray(cells) && cells.some(cell => Array.isArray(cell?.outputs) && cell.outputs.some((o: { image?: unknown } | null) => o?.image))
 }
 
 function cutInput(input: Record<string, unknown>, o: Options): Record<string, unknown> | null {
@@ -132,7 +140,7 @@ export function prune(messages: readonly SessionMessage[], options: Partial<Opti
           : 'the file was changed later in the conversation, read it again for the current content'
         return { tool_use_id: r.tool_use_id, isError: r.isError, text: `[local-compact: old read of ${use?.input.file_path}; ${what}]` }
       }
-      if (r.text.length > o.maxResultChars) {
+      if (r.text.length > o.maxResultChars && !hasImage(r)) {
         changed = true
         stats.resultsCut += 1
         return { tool_use_id: r.tool_use_id, isError: r.isError, text: cut(r.text, o, `the result of ${describe(use)}`) }
