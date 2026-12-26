@@ -25,16 +25,24 @@ const stamp = (ms: number) => {
 // Points the context must grow past the post-compaction level before the next automatic compaction.
 const REGROW = 10
 
+// Where the notes and logs go. With no home folder there is no fallback: a shared folder such as /tmp would let other
+// users of the machine read them.
+async function dataFolder($: Engine): Promise<string | undefined> {
+  const home = (await $.env.get('HOME')) || (await $.env.get('USERPROFILE'))
+  return home ? `${home}/.claude/local-compact` : undefined
+}
+
 type State = { atPercent: number; compacting: boolean; floor: number; floorPending: boolean; retries: number; diag: string[]; cleaned: boolean }
 
 // Diagnostics: one line per main-thread turn end, in ~/.claude/local-compact/<session>/diag.log. A host that draws
 // no transcript line for `$.ui.log` (the desktop app, a phone) still leaves this file, so a silent skip can be read.
 async function trace($: Engine, st: State, line: string) {
   try {
-    const home = (await $.env.get('HOME')) ?? '/tmp'
+    const root = await dataFolder($)
+    if (!root) return
     st.diag.push(`${new Date(await $.clock.now()).toISOString()} ${line}`)
     if (st.diag.length > 300) st.diag.splice(0, st.diag.length - 300)
-    await $.fs.write(`${home}/.claude/local-compact/${await $.session.id()}/diag.log`, st.diag.join('\n') + '\n')
+    await $.fs.write(`${root}/${await $.session.id()}/diag.log`, st.diag.join('\n') + '\n')
   } catch { /* diagnostics never break the hook */ }
 }
 
@@ -138,9 +146,8 @@ async function onTurnEnd($: Engine, st: State, reason: string): Promise<void> {
 // Once per session, beside the turn and not in its way.
 async function removeOldData($: Engine, st: State): Promise<void> {
   try {
-    const home = (await $.env.get('HOME')) ?? '/tmp'
-    const root = `${home}/.claude/local-compact`
-    if (!await $.fs.exists(root)) return
+    const root = await dataFolder($)
+    if (!root || !await $.fs.exists(root)) return
     const files = { list: (path: string) => $.fs.list(path), remove: (path: string) => $.fs.remove(path) }
     const done = await cleanup(files, root, await $.session.id(), await $.clock.now())
     const { errors } = done
@@ -178,12 +185,13 @@ export const register: Register = (on, options) => {
     const { messages, stats } = prune(e.messages)
     const gain = stats.charsBefore ? 1 - stats.charsAfter / stats.charsBefore : 0
     const now = await $.clock.now()
-    const home = (await $.env.get('HOME')) ?? '/tmp'
+    const root = await dataFolder($)
     const cwd = await $.session.cwd()
-    const path = `${home}/.claude/local-compact/${await $.session.id()}/${stamp(now)}${e.agentId ? `-${e.agentId}` : ''}.md`
-    let saved = true
-    await $.fs.write(path, handoff(e.messages, { when: new Date(now).toISOString(), cwd, trigger: e.trigger }))
-      .catch(() => { saved = false })
+    const path = `${root}/${await $.session.id()}/${stamp(now)}${e.agentId ? `-${e.agentId}` : ''}.md`
+    let saved = root !== undefined
+    if (saved)
+      await $.fs.write(path, handoff(e.messages, { when: new Date(now).toISOString(), cwd, trigger: e.trigger }))
+        .catch(() => { saved = false })
     const tag = `${stats.resultsCut} results cut, ${stats.readsReplaced} repeated reads, ` +
       `${stats.readsStale} outdated reads, ${stats.inputsCut} long inputs; −${Math.round(gain * 100)}%`
     if (gain < MIN_GAIN) {

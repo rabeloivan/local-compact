@@ -251,3 +251,33 @@ test('a cut conversation that Claude Code would compact again at once is summari
   expect(toasts[0]).toContain('still large')
   expect(summarized).toEqual(['manual'])
 })
+
+// A compaction with enough to cut, with only these environment variables set. Answers what was written and the note line.
+async function compactedWith($: any, on: any, env: Record<string, string>) {
+  const written: string[] = []
+  on('session.usage', () => ({ value: { startedAt: 0, context: { window: 1_000_000 }, rateLimits: {}, cost: {} } }))
+  on('session.id', () => ({ value: 'test' }))
+  on('session.cwd', () => ({ value: '/p' }))
+  on('env.get', (_: unknown, e: { name: string }) => ({ value: env[e.name] }))
+  on('clock.now', () => ({ value: 0 }))
+  on('fs.write', (_: unknown, e: { path: string }) => { written.push(e.path); return { value: undefined } })
+  on('ui.toast', () => ({ value: undefined }))
+  on('ui.log', () => ({ value: undefined }))
+  const messages = [{ role: 'user', text: 'request', toolUses: [] },
+    { role: 'assistant', text: '', toolUses: [{ tool_use_id: 'b', tool: 'Bash', input: { command: 'cat log' } }] },
+    { role: 'user', text: '', toolUses: [], toolResults: [{ tool_use_id: 'b', text: 'x'.repeat(9000), isError: false }] },
+    ...Array.from({ length: 8 }, () => ({ role: 'user', text: 'go on', toolUses: [] }))]
+  const out = await $.session.compact({ trigger: 'manual', messages })
+  return { written, line: out.messages[1].text as string }
+}
+
+test('with no home folder nothing is written, and the conversation is still compacted', async ($, on) => {
+  const { written, line } = await compactedWith($, on, {})
+  expect(written).toEqual([])
+  expect(line).toContain('Handoff note not saved.')
+})
+
+test('without HOME the note goes to the Windows home folder', async ($, on) => {
+  const { written } = await compactedWith($, on, { USERPROFILE: '/users/ana' })
+  expect(written[0]).toMatch(/^\/users\/ana\/\.claude\/local-compact\/test\/.*\.md$/)
+})
